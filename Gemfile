@@ -60,7 +60,7 @@ gem 'telepost', '~>0.4'
 gem 'thin', '~>1.8'
 gem 'total', '~>0.4'
 gem 'upwork-api', '~>1.3'
-gem 'webmock', '~>3.26', require: false
+gem 'webmock', '~>4.0', require: false
 gem 'xcop', '~>0.8'
 gem 'zache', '~>0.15'
 gem 'zold', '~>0.32'
