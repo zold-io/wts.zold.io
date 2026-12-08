@@ -289,7 +289,7 @@ GEM
     regexp_parser (2.13.4)
     rerun (0.14.0)
       listen (~> 3.0)
-    retriable (5.0.1)
+    retriable (5.0.2)
     retriable_proxy (1.0.0)
       retriable
     rexml (3.4.5)
