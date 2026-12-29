@@ -136,10 +136,15 @@ get '/payables' do
 end
 
 get '/gl' do
+  after = params[:after]
+  if after && (!params[:since] || !/\A[0-9a-f]{16}:-?\d+\z/.match?(after.to_s))
+    halt(400, 'Invalid ledger cursor')
+  end
   haml(
     :gl, layout: :layout, locals: merged(
       page_title: 'General Ledger',
       gl: settings.gl,
+      after: after,
       query: (params[:query] || '').strip,
       since: params[:since] ? Zold::Txn.parse_time(params[:since]) : nil
     )
