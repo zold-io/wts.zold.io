@@ -82,7 +82,7 @@ class WTS::Item
   end
 
   def wipe(keygap)
-    before = keygap
+    before = self.keygap
     if keygap != before
       raise(RuntimeError, "Keygap '#{keygap}' of #{@login} doesn't match '#{before[0, 2]}#{'.' * (before.length - 2)}'")
     end

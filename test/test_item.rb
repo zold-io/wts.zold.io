@@ -45,6 +45,17 @@ class WTS::ItemTest < Minitest::Test
     assert_equal(key, item.key(keygap))
   end
 
+  def test_preserves_keygap_on_wrong_confirmation
+    item = WTS::Item.new("fixture-#{Zold::Id.new}", t_pgsql, log: t_log)
+    keygap = item.create(Zold::Id.new, Zold::Key.new(text: OpenSSL::PKey::RSA.new(2048).to_pem))
+    wrong = "#{keygap.start_with?('x') ? 'y' : 'x'}#{keygap[1..]}"
+    assert_raises(RuntimeError) { item.wipe(wrong) }
+    assert_equal(keygap, item.keygap)
+    refute_predicate(item, :wiped?)
+    item.wipe(keygap)
+    assert_predicate(item, :wiped?)
+  end
+
   def test_rename_change_login
     WebMock.allow_net_connect!
     item = WTS::Item.new("jeff#{rand(999)}", t_pgsql, log: t_log)
