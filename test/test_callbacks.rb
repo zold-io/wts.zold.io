@@ -10,7 +10,7 @@ require_relative 'test__helper'
 
 class WTS::CallbacksTest < Minitest::Test
   def test_register_and_ping
-    WebMock.allow_net_connect!
+    WebMock.disable_net_connect!
     callbacks = WTS::Callbacks.new(t_pgsql, log: t_log)
     id = Zold::Id.new
     login = 'yegor256'
@@ -21,16 +21,51 @@ class WTS::CallbacksTest < Minitest::Test
     refute_empty(callbacks.match(tid, id.to_s, 'NOPREFIX', 'for pizza'))
     refute_nil(callbacks.fetch(login)[0][:matched])
     assert_empty(callbacks.match(tid, id.to_s, 'NOPREFIX', 'for pizza'))
-    callbacks.ping do
+    stub_request(:get, /localhost:888/).to_return(body: 'OK')
+    callbacks.ping do |owner, *|
+      next [] unless owner == login
       [
-        Zold::Txn.new(1, Time.now, Zold::Amount.new(zld: 1.99), 'NOPREFIX', Zold::Id.new, '-')
+        Zold::Txn.new(1, Time.now, Zold::Amount.new(zld: 1.99), 'NOPREFIX', id, '-')
       ]
     end
     callbacks.delete_succeeded
     callbacks.repeat_succeeded
     callbacks.delete_failed
     callbacks.delete_expired
-    assert_requested(stub_request(:get, /localhost:888/).to_return(body: 'OK'), times: 1)
+    assert_requested(:get, /localhost:888/, times: 1)
+  end
+
+  def test_matches_delivery_to_its_transaction
+    WebMock.disable_net_connect!
+    callbacks = WTS::Callbacks.new(t_pgsql, log: t_log)
+    wallet = Zold::Id.new
+    source = Zold::Id.new
+    login = "delivery-#{wallet}"
+    callbacks.add(login, wallet.to_s, 'NOPREFIX', /pizza/, 'http://example.invalid/delivery', repeat: true)
+    mids =
+      [1, 2].map do |id|
+        callbacks.match("#{source}:#{id}", wallet.to_s, 'NOPREFIX', 'for pizza').first
+      end
+    stub_request(:get, %r{http://example\.invalid/delivery}).to_return do |request|
+      if URI.decode_www_form(request.uri.query).to_h['tid'] == "#{source}:1"
+        { status: 500, body: 'unavailable' }
+      else
+        { status: 200, body: 'OK' }
+      end
+    end
+    callbacks.ping do |owner, *|
+      next [] unless owner == login
+      [1, 2].map do |id|
+        Zold::Txn.new(id, Time.now, Zold::Amount.new(zld: 1.0), 'NOPREFIX', source, 'for pizza')
+      end
+    end
+    rows = t_pgsql.exec('SELECT id, failure FROM match WHERE id IN ($1, $2) ORDER BY id', mids)
+    assert_equal(mids, rows.map { |row| row['id'].to_i })
+    assert_match(/500/, rows.first['failure'])
+    assert_equal('', rows.last['failure'])
+    assert_requested(:get, %r{http://example\.invalid/delivery}, times: 2)
+  ensure
+    t_pgsql.exec('DELETE FROM callback WHERE login = $1', [login]) unless login.nil?
   end
 
   def test_yields_repeated_callback_after_success
