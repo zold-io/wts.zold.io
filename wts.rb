@@ -42,6 +42,7 @@ require_relative 'objects/ops'
 require_relative 'objects/payouts'
 require_relative 'objects/rate'
 require_relative 'objects/tokens'
+require_relative 'objects/txn_filter'
 require_relative 'objects/user'
 require_relative 'objects/wts'
 require_relative 'version'
@@ -226,17 +227,9 @@ end
 
 get '/find' do
   content_type 'text/plain'
+  filter = WTS::TxnFilter.new(params)
   confirmed_user.wallet do |wallet|
-    wallet.txns.select do |t|
-      matches = false
-      matches |= params[:id] && Regexp.new(params[:id]).match?(t.id.to_s)
-      matches |= params[:date] && Regexp.new(params[:date]).match?(t.date.utc.iso8601)
-      matches |= params[:amount] && Regexp.new(params[:amount]).match?(t.amount.to_i.to_s)
-      matches |= params[:prefix] && Regexp.new(params[:prefix]).match?(t.prefix)
-      matches |= params[:bnf] && Regexp.new(params[:bnf]).match?(t.bnf.to_s)
-      matches |= params[:details] && Regexp.new(params[:details]).match?(t.details)
-      matches
-    end
+    wallet.txns.select { |txn| filter.matches?(txn) }
   end.join("\n")
 end
 
