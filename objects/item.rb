@@ -81,11 +81,8 @@ class WTS::Item
     @pgsql.exec('SELECT keygap FROM keygap WHERE login = $1', [@login]).empty?
   end
 
-  def wipe(keygap)
-    before = self.keygap
-    if keygap != before
-      raise(RuntimeError, "Keygap '#{keygap}' of #{@login} doesn't match '#{before[0, 2]}#{'.' * (before.length - 2)}'")
-    end
+  def wipe(given)
+    raise(WTS::UserError, "E230: Keygap doesn't match") unless given == keygap
     @pgsql.exec('DELETE FROM keygap WHERE login = $1', [@login])
     @log.debug("The keygap of #{@login} was destroyed")
   end

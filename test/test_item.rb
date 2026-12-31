@@ -49,7 +49,7 @@ class WTS::ItemTest < Minitest::Test
     item = WTS::Item.new("fixture-#{Zold::Id.new}", t_pgsql, log: t_log)
     keygap = item.create(Zold::Id.new, Zold::Key.new(text: OpenSSL::PKey::RSA.new(2048).to_pem))
     wrong = "#{keygap.start_with?('x') ? 'y' : 'x'}#{keygap[1..]}"
-    assert_raises(RuntimeError) { item.wipe(wrong) }
+    assert_equal("E230: Keygap doesn't match", assert_raises(WTS::UserError) { item.wipe(wrong) }.message)
     assert_equal(keygap, item.keygap)
     refute_predicate(item, :wiped?)
     item.wipe(keygap)
