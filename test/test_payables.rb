@@ -46,4 +46,37 @@ class WTS::PayablesTest < Minitest::Test
       assert_operator(payables.txns, :>=, wallets.count)
     end
   end
+
+  def test_retries_wallet_on_another_master
+    WebMock.disable_net_connect!
+    missing = Zold::Id.new.to_s
+    available = Zold::Id.new.to_s
+    [missing, available].each do |id|
+      t_pgsql.exec(
+        'INSERT INTO payable (id, node, updated) VALUES ($1, $2, NOW() - INTERVAL \'25 HOURS\')',
+        [id, 'fixture']
+      )
+    end
+    Dir.mktmpdir('test') do |dir|
+      remotes = Zold::Remotes.new(file: File.join(dir, 'remotes.csv'))
+      remotes.masters
+      remotes.all.drop(2).each { |r| remotes.remove(r[:host], r[:port]) }
+      first, second = remotes.all.map { |r| "#{r[:host]}:#{r[:port]}" }
+      stub_request(:get, "http://#{first}/wallet/#{missing}").to_return(status: 404)
+      stub_request(:get, "http://#{first}/wallet/#{available}").to_return(body: '{"balance":42,"txns":1}')
+      stub_request(:get, "http://#{second}/wallet/#{missing}").to_return(body: '{"balance":1234567,"txns":5}')
+      WTS::Payables.new(t_pgsql, remotes, log: t_log).update(max: 2)
+      assert_requested(:get, "http://#{second}/wallet/#{missing}", times: 1)
+      assert_not_requested(:get, "http://#{second}/wallet/#{available}")
+      assert_equal(
+        [['42', '1', first], ['1234567', '5', second]],
+        [available, missing].map do |id|
+          t_pgsql.exec('SELECT balance, txns, node FROM payable WHERE id = $1', [id])[0]
+            .values_at('balance', 'txns', 'node')
+        end
+      )
+    end
+  ensure
+    [missing, available].compact.each { |id| t_pgsql.exec('DELETE FROM payable WHERE id = $1', [id]) }
+  end
 end
