@@ -76,7 +76,7 @@ class WTS::Callbacks
 
   def ping
     q = [
-      'SELECT callback.*, match.id AS mid',
+      'SELECT callback.*, match.id AS mid, match.tid AS tid',
       'FROM callback',
       'JOIN match ON callback.id = match.callback'
     ].join(' ')
@@ -85,6 +85,7 @@ class WTS::Callbacks
       cid = r['id'].to_i
       txns = yield(login, Zold::Id.new(r['wallet']), r['prefix'], Regexp.new(r['regexp']))
       txns.each do |t|
+        next unless "#{t.bnf}:#{t.id}" == r['tid']
         args = {
           tid: "#{t.bnf}:#{t.id}",
           callback: cid,
