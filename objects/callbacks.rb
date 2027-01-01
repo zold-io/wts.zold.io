@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: MIT
 
 require 'time'
+require 'uri'
 require 'zold/http'
 require 'zold/id'
 require_relative 'user_error'
@@ -98,7 +99,11 @@ class WTS::Callbacks
           details: t.details,
           token: r['token']
         }
-        uri = "#{r['uri']}?#{args.map { |k, v| "#{k}=#{CGI.escape(v.to_s)}" }.join('&')}"
+        address = URI(r['uri'])
+        address.query = URI.encode_www_form(
+          URI.decode_www_form(address.query.to_s) + args.map { |key, value| [key, value.to_s] }
+        )
+        uri = address.to_s
         f = failure(Zold::Http.new(uri: uri).get, uri)
         @pgsql.exec('UPDATE match SET failure = $1 WHERE id = $2', [f, r['mid'].to_i])
         @log.info("Callback ##{cid} pinged: #{f.inspect}")
