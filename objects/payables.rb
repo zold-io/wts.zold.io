@@ -54,6 +54,7 @@ class WTS::Payables
     @remotes.iterate(@log) do |r|
       next unless r.master?
       seen << r.to_s
+      retrying = []
       loop do
         id = nil
         begin
@@ -62,7 +63,10 @@ class WTS::Payables
           break
         end
         res = r.http("/wallet/#{id}").get
-        next unless res.status == 200
+        unless res.status == 200
+          retrying << id
+          next
+        end
         json = Zold::JsonPage.new(res.body).to_hash
         @pgsql.exec(
           'UPDATE payable SET balance = $2, txns = $3, node = $4, updated = NOW() WHERE id = $1',
@@ -70,6 +74,7 @@ class WTS::Payables
         )
         total += 1
       end
+      retrying.each { |id| ids << id }
     end
     if total < max
       @log.error(
