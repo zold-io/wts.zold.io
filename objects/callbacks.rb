@@ -144,7 +144,7 @@ class WTS::Callbacks
     q = [
       'SELECT callback.* FROM callback',
       'JOIN match ON match.callback = callback.id',
-      'WHERE match.created < NOW() - INTERVAL \'24 HOURS\''
+      'WHERE match.created < NOW() - INTERVAL \'24 HOURS\' AND callback.forever = false'
     ].join(' ')
     @pgsql.exec(q).each do |r|
       c = map(r)
