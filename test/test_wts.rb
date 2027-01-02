@@ -62,6 +62,23 @@ class WTS::AppTest < Minitest::Test
     end
   end
 
+  def test_rejects_out_of_range_ledger_cursor
+    Sinatra::Application.settings.gl.stub(:fetch, ->(*) { flunk('Invalid cursor reached the ledger') }) do
+      [-2_147_483_649, 2_147_483_648].each do |id|
+        get('/gl', since: '2020-01-01T00:00:00Z', after: "0000111122223333:#{id}")
+        assert_equal(400, last_response.status, "cursor ID #{id}")
+        assert_equal('Invalid ledger cursor', last_response.body)
+      end
+    end
+  end
+
+  def test_accepts_ledger_cursor_at_integer_limits
+    [-2_147_483_648, 2_147_483_647].each do |id|
+      get('/gl', since: '2020-01-01T00:00:00Z', after: "0000111122223333:#{id}")
+      assert_predicate(last_response, :ok?, last_response.body)
+    end
+  end
+
   def test_not_found
     WebMock.allow_net_connect!
     ['/unknown_path', '/js/x/y/z/not-found.js', '/css/a/b/c/not-found.css'].each do |p|

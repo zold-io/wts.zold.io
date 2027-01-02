@@ -59,14 +59,13 @@
       %tr
         %td.center{colspan: 6}
           = 'Since ' + since.utc.iso8601
-    - txns = gl.fetch(since: since ? since : Time.now, limit: max)
+    - txns = gl.fetch(since: since || Time.now, after: after, limit: max + 1)
     - if txns.empty?
       %tr
         %td.center{colspan: 6}
           No transactions as of yet.
     - else
-      - txns.each do |t|
-        - @last = t[:date]
+      - txns.first(max).each do |t|
         %tr
           %td
             = t[:id]
@@ -82,7 +81,8 @@
               %a{href: "http://www.zold.io/ledger.html?wallet=#{t[:target]}"}= t[:target]
           %td
             = largetext(t[:details])
-      - if @last && txns.count == max
+      - if txns.size > max
+        - last = txns[max - 1]
         %tr
           %td.center{colspan: 6}
-            %a{href: iri.add(since: @last.utc.iso8601)} Show more
+            %a{href: iri.over(since: last[:date].utc.iso8601, after: last[:tid])} Show more

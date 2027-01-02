@@ -46,14 +46,21 @@ class WTS::Gl
     end
   end
 
-  def fetch(since: Time.now, limit: 50, query: '')
+  def fetch(since: Time.now, limit: 50, query: '', after: nil)
     raise(RuntimeError, 'Since has to be of time Time') unless since.is_a?(Time)
+    args = [since.utc.iso8601, limit, query]
+    bound = 'date <= $1'
+    if after
+      source, id = after.split(':', 2)
+      args.push(source, Integer(id, 10))
+      bound = '(date, source, id) < ($1, $4, $5)'
+    end
     q = [
-      'SELECT * FROM txn WHERE date <= $1',
+      "SELECT * FROM txn WHERE #{bound}",
       'AND ($3 = \'\' OR source = $3 OR target = $3 OR details LIKE $3)',
-      'ORDER BY date DESC LIMIT $2'
+      'ORDER BY date DESC, source DESC, id DESC LIMIT $2'
     ].join(' ')
-    @pgsql.exec(q, [since.utc.iso8601, limit, query]).map do |r|
+    @pgsql.exec(q, args).map do |r|
       map(r)
     end
   end
